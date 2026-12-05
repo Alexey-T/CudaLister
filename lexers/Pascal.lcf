@@ -1,4 +1,4 @@
-object SyntAnal22: TLibSyntAnalyzer
+object SyntAnal14: TLibSyntAnalyzer
   Formats = <
     item
       DisplayName = 'Symbol'
@@ -97,6 +97,14 @@ object SyntAnal22: TLibSyntAnalyzer
       BlockName = 'Property begin'
       TokenType = 2
       Expression = '\b(read(only)?|write(only)?|default|nodefault|stored)\b'
+      ColumnFrom = 0
+      ColumnTo = 0
+    end
+    item
+      DisplayName = 'Keyword, not Id'
+      StyleName = 'Id keyword'
+      TokenType = 10
+      Expression = '\bof\b'
       ColumnFrom = 0
       ColumnTo = 0
     end
@@ -832,6 +840,7 @@ object SyntAnal22: TLibSyntAnalyzer
         item
           TagList.Strings = (
             'end'
+            'external'
             'forward')
           TokenTypes = 4
           IgnoreCase = True
@@ -1003,7 +1012,7 @@ object SyntAnal22: TLibSyntAnalyzer
       DisplayName = 'asm section'
       StartExpression = 'asm\b'#13#10
       EndExpression = 'end'#13#10
-      SyntAnalyzer = SyntAnal2
+      SyntAnalyzer = SyntAnal1
     end>
   SampleText.Strings = (
     'unit Unit1; //Comment'
@@ -1085,7 +1094,8 @@ object SyntAnal22: TLibSyntAnalyzer
     'Preproc'
     ';'
     '( )'
-    '[ ]')
+    '[ ]'
+    'Id keyword')
   Extentions = 'pas inc dpr lpr p pp'
   LexerName = 'Pascal'
   Notes.Strings = (
