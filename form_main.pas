@@ -114,6 +114,7 @@ type
     Statusbar: TATStatus;
     Adapter: TATAdapterEControl;
     FTickOfF3: qword;
+    FNeedUpdateAfterParse: boolean;
 
     procedure ApplyNoCaret;
     procedure ApplyThemes;
@@ -1029,6 +1030,12 @@ end;
 
 procedure TfmMain.FormDestroy(Sender: TObject);
 begin
+  //stop timers first: TimerEmpty runs Application.ProcessMessages on each
+  //tick and could fire while we are tearing the form down (issue #117).
+  TimerEmpty.Enabled:= false;
+  TimerStatusbar.Enabled:= false;
+  FNeedUpdateAfterParse:= false;
+
   FreeAndNil(Finder);
 end;
 
@@ -1213,6 +1220,20 @@ procedure TfmMain.TimerEmptyTimer(Sender: TObject);
 //for thread events to work better
 begin
   Application.ProcessMessages;
+
+  //finish FileOpen's job once the EControl parser thread is done.
+  //we must NOT block FileOpen waiting for the parser (that used to pump
+  //ProcessMessages from inside ListLoadW/ListLoadNextW and caused the
+  //intermittent APPCRASH of issue #117: reentrancy freed the form /
+  //reentered FileOpen while it was still running).
+  if FNeedUpdateAfterParse and Assigned(Adapter) and (Adapter.ClassType<>nil) then
+  begin
+    if not (Adapter.IsParsingBusy or (not Adapter.IsDataReady)) then
+    begin
+      FNeedUpdateAfterParse:= false;
+      ed.Update;
+    end;
+  end;
 end;
 
 procedure TfmMain.TimerStatusbarTimer(Sender: TObject);
@@ -1300,18 +1321,23 @@ begin
   if Assigned(an) then
     DoApplyLexerStylesMap(an);
 
-  while Assigned(Adapter) and (Adapter.ClassType<>nil) and
-    (Adapter.IsParsingBusy or not Adapter.IsDataReady) do
-  begin
-    {
-    //ideally, here must be:
-    Adapter.AnClient.EventParseIdle.WaitFor(xx);
-    //but it dont work in DLL! WaitFor hangs.
-    }
-    Sleep(50);
-    Application.ProcessMessages;
-  end;
-
+  {
+  do NOT block here waiting for the EControl parser thread.
+  the previous code did:
+      while Adapter.IsParsingBusy or not Adapter.IsDataReady do
+      begin
+        Sleep(50);
+        Application.ProcessMessages;   // <-- caused issue #117 APPCRASH
+      end;
+  FileOpen is called synchronously from the TC plugin API
+  (ListLoadW / ListLoadNextW). Pumping ProcessMessages from inside it
+  re-enters the message queue and lets TC deliver ListCloseWindow
+  (-> fmMain.Free while FileOpen is still on the stack) or a nested
+  ListLoadNext (-> FileOpen again on the same half-initialized form),
+  producing the intermittent AV 0xc0000005 in cudalister.wlx64.
+  instead, set the lexer now and let TimerEmpty finish the painting
+  once parsing is done.
+  }
   if Assigned(Adapter) and (Adapter.ClassType<>nil) then
   begin
     Adapter.Lexer:= nil;
@@ -1320,6 +1346,10 @@ begin
 
   DoApplyEditorTheme(ed);
   ed.DoEventChange(0);
+
+  //paint will be refreshed by TimerEmpty when the parser thread is idle,
+  //so the file is still colored (torrent.cpp case from the old comment).
+  FNeedUpdateAfterParse:= Assigned(an);
 
   UpdateStatusbar;
 end;
