@@ -1,3 +1,6 @@
+2026.12.10
+- fix: Z.ai attepmted to fix #117: crash, reentrancy into FileOpen because it called Application.ProcessMessages
+
 2026.11.28
 + add: updated to last ATSynEdit which supports lexer-fast-edit mode when editing in one line
 - fix: bug in detecting lexer for mixed-case extension like 'tmPreferences' (thanks @PalmtopTiger)
